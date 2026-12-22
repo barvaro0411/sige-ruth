@@ -1,23 +1,12 @@
-import { Document, Page, Text, View, StyleSheet, Font } from '@react-pdf/renderer';
-import { formatDateTime } from '../../utils/dates';
+import { Document, Page, Text, View, StyleSheet } from '@react-pdf/renderer';
+import { formatDate } from '../../utils/dates';
 import { Estudiante, Sede } from '../../types';
 
-// Configuramos una fuente corporativa/profesional
-Font.register({
-  family: 'Roboto',
-  src: 'https://cdnjs.cloudflare.com/ajax/libs/ink/3.1.10/fonts/Roboto/roboto-light-webfont.ttf',
-});
-
-Font.register({
-  family: 'Roboto-Bold',
-  src: 'https://cdnjs.cloudflare.com/ajax/libs/ink/3.1.10/fonts/Roboto/roboto-bold-webfont.ttf',
-});
-
-// Estilos corporativos del documento
+// Fuentes estándar del PDF para generar fichas sin peticiones a terceros.
 const styles = StyleSheet.create({
   page: {
     padding: 40,
-    fontFamily: 'Roboto',
+    fontFamily: 'Helvetica',
     fontSize: 11,
     lineHeight: 1.5,
     color: '#1e293b',
@@ -39,7 +28,7 @@ const styles = StyleSheet.create({
   },
   titleLogo: {
     fontSize: 22,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: 'Helvetica-Bold',
     color: '#1B2A4A',
   },
   subtitleRoot: {
@@ -48,7 +37,7 @@ const styles = StyleSheet.create({
   },
   titleDoc: {
     fontSize: 14,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: 'Helvetica-Bold',
     textTransform: 'uppercase',
     marginTop: 5,
   },
@@ -57,7 +46,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 12,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: 'Helvetica-Bold',
     backgroundColor: '#f1f5f9',
     padding: '4px 8px',
     marginBottom: 10,
@@ -74,7 +63,7 @@ const styles = StyleSheet.create({
   },
   label: {
     width: 140,
-    fontFamily: 'Roboto-Bold',
+    fontFamily: 'Helvetica-Bold',
     color: '#475569',
   },
   value: {
@@ -129,7 +118,9 @@ export interface MatriculaDocumentProps {
 
 // Componente del Documento de Matrícula
 export function MatriculaDocument({ estudiante, sede }: MatriculaDocumentProps) {
-  const currentDate = new Date().toLocaleDateString('es-CL');
+  const now = new Date();
+  const currentDate = now.toLocaleDateString('es-CL', { timeZone: 'America/Santiago' });
+  const currentTime = now.toLocaleTimeString('es-CL', { timeZone: 'America/Santiago', hour: '2-digit', minute: '2-digit' });
   
   return (
     <Document>
@@ -138,7 +129,7 @@ export function MatriculaDocument({ estudiante, sede }: MatriculaDocumentProps) 
         <View style={styles.header}>
           <View style={styles.headerLeft}>
             <Text style={styles.titleLogo}>Escuela de Lenguaje Ruth</Text>
-            <Text style={styles.subtitleRoot}>Sede {sede.nombre} — RBD: {sede.rbd || (sede.id === 'gambino' ? '10375-6' : '10375-6')}</Text>
+            <Text style={styles.subtitleRoot}>{sede.nombre} — RBD: {sede.rbd || 'Sin registrar'}</Text>
           </View>
           <View style={styles.headerRight}>
              <Text style={styles.subtitleRoot}>Fecha: {currentDate}</Text>
@@ -161,7 +152,7 @@ export function MatriculaDocument({ estudiante, sede }: MatriculaDocumentProps) 
             <View style={styles.row}>
               <Text style={styles.label}>Fecha de Nacimiento:</Text>
               <Text style={styles.value}>
-                {estudiante.fechaNacimiento ? new Date(estudiante.fechaNacimiento).toLocaleDateString('es-CL') : 'No Registrada'}
+                {estudiante.fechaNacimiento ? formatDate(estudiante.fechaNacimiento) : 'No Registrada'}
               </Text>
             </View>
           </View>
@@ -234,7 +225,7 @@ export function MatriculaDocument({ estudiante, sede }: MatriculaDocumentProps) 
 
         {/* FOOTER AUTOMÁTICO */}
         <Text style={styles.footer} fixed>
-          Documento generado digitalmente por Gestión Ruth el {formatDateTime(new Date().toISOString())}
+          Documento generado digitalmente por Gestión Ruth el {currentDate} a las {currentTime}
         </Text>
       </Page>
     </Document>

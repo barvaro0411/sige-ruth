@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import Modal from '../../components/Modal';
 import { NIVELES, JORNADAS, DIAGNOSTICOS } from '../../constants';
 import { rutInputHandler, validateRut } from '../../utils/rut';
+import { getToday } from '../../utils/dates';
 import { Estudiante } from '../../types';
 import { User, School, Activity, Phone, CheckCircle2 } from 'lucide-react';
 
@@ -93,11 +94,11 @@ export default function EstudianteForm({
       setFormError('El RUT ingresado no es válido. Revisa el dígito verificador.');
       return;
     }
-    if (formData.fecha_nacimiento && formData.fecha_nacimiento> new Date().toISOString().split('T')[0]) {
+    if (formData.fecha_nacimiento && formData.fecha_nacimiento > getToday()) {
       setFormError('La fecha de nacimiento no puede estar en el futuro.');
       return;
     }
-    if (!formData.curso_id) {
+    if (!cursos.some(c => c.id === formData.curso_id)) {
       setFormError('Selecciona el curso asignado para el estudiante.');
       return;
     }
@@ -105,6 +106,7 @@ export default function EstudianteForm({
     setFormError('');
     onSubmit({
       ...formData,
+      fecha_nacimiento: formData.fecha_nacimiento || null,
       nombre: formData.nombre.trim(),
       apellido_paterno: formData.apellido_paterno.trim(),
       apellido_materno: formData.apellido_materno.trim(),
@@ -117,7 +119,7 @@ export default function EstudianteForm({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={estudiante ? `Editar Ficha · ${estudiante.nombre} ${estudiante.apellidoPaterno}` : 'Nueva Matrícula Oficial'}
+      title={estudiante ? `Editar ficha · ${estudiante.nombre} ${estudiante.apellidoPaterno}` : 'Nueva matrícula'}
       size="lg"
     >
       <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>

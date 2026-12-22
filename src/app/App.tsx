@@ -50,7 +50,7 @@ function CargandoPantalla() {
 function AppLayout() {
   const { user, loading, mustChangePassword } = useAuth();
   const { sede, loading: sedesLoading, error: sedesError } = useSedeStatus();
-  const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 1024);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   // Sincronización en tiempo real vía Supabase Realtime
   useRealtimeSync();
@@ -110,7 +110,7 @@ function AppLayout() {
         />
         <main className="main-content" id="contenido" tabIndex={-1}>
           <Suspense fallback={<CargandoPantalla />}>
-            <Routes>
+            <Routes key={sede.id}>
               <Route path="/dashboard" element={<ProtectedRoute permission={PERMISSIONS.VIEW_DASHBOARD}><Dashboard /></ProtectedRoute>} />
               <Route path="/estudiantes" element={<ProtectedRoute permission={PERMISSIONS.VIEW_STUDENTS}><EstudiantesList /></ProtectedRoute>} />
               <Route path="/fonoaudiologia" element={<ProtectedRoute permission={PERMISSIONS.VIEW_SESSIONS}><FonoaudiologiaModule /></ProtectedRoute>} />

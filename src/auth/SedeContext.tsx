@@ -5,6 +5,7 @@ import { SedeService } from '../services/sedeService';
 import { useAuth } from '../auth/AuthContext';
 import { esRolTransversal } from '../auth/permissions';
 import { Sede } from '../types';
+import { rbdParaFicha } from '../utils/sedes';
 
 /**
  * SedeContext
@@ -21,6 +22,7 @@ interface SedeState {
   setSede: (sede: Sede) => void;
   /** Sedes que este usuario tiene autorizadas. */
   availableSedes: Sede[];
+  rbdFicha: string;
   loading: boolean;
   error: string | null;
 }
@@ -89,9 +91,12 @@ export function SedeProvider({ children }: { children: ReactNode }) {
     localStorage.setItem(CLAVE_SEDE, nueva.id);
   }, []);
 
+  // Comprobar duplicados en el catálogo que devolvió la base, antes de limitar
+  // el selector a las sedes asignadas. El resto del catálogo queda privado.
+  const rbdFicha = sede ? rbdParaFicha(sede, todas) : '';
   const value = useMemo(
-    () => ({ sede, setSede, availableSedes, loading, error }),
-    [sede, setSede, availableSedes, loading, error]
+    () => ({ sede, setSede, availableSedes, rbdFicha, loading, error }),
+    [sede, setSede, availableSedes, rbdFicha, loading, error]
   );
 
   return <SedeContext.Provider value={value}>{children}</SedeContext.Provider>;
@@ -109,10 +114,10 @@ export function useSedeStatus(): SedeState {
  * Devuelve `sede` ya garantizada, para no arrastrar comprobaciones de null
  * por todos los módulos.
  */
-export function useSede(): { sede: Sede; setSede: (s: Sede) => void; availableSedes: Sede[] } {
-  const { sede, setSede, availableSedes } = useSedeStatus();
+export function useSede(): { sede: Sede; setSede: (s: Sede) => void; availableSedes: Sede[]; rbdFicha: string } {
+  const { sede, setSede, availableSedes, rbdFicha } = useSedeStatus();
   if (!sede) {
     throw new Error('useSede se usó fuera del área autenticada: la sede aún no está resuelta');
   }
-  return { sede, setSede, availableSedes };
+  return { sede, setSede, availableSedes, rbdFicha };
 }

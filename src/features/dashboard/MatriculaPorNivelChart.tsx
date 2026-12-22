@@ -20,22 +20,22 @@ export interface BarraNivel {
  */
 export default function MatriculaPorNivelChart({ data }: { data: BarraNivel[] }) {
   return (
-    <ResponsiveContainer width="100%" height={300} minWidth={0}>
+    <ResponsiveContainer width="100%" height={236} minWidth={0}>
       <BarChart data={data}>
-        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border-medium)" />
         <XAxis
           dataKey="name" axisLine={false} tickLine={false}
-          tick={{ fontSize: 12, fontWeight: 600, fill: '#64748b' }} dy={10}
+          tick={{ fontSize: 12, fontWeight: 600, fill: 'var(--text-secondary)' }} dy={10}
         />
-        <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#64748b' }} />
+        <YAxis axisLine={false} tickLine={false} allowDecimals={false} width={32} tick={{ fontSize: 12, fill: 'var(--text-secondary)' }} />
         <Tooltip
           cursor={{ fill: 'rgba(0,0,0,0.02)' }}
           contentStyle={{
-            borderRadius: '16px', border: 'none',
+            background: 'var(--bg-card)', borderRadius: '12px', border: '1px solid var(--border-medium)',
             boxShadow: 'var(--shadow-lg)', padding: '12px',
           }}
         />
-        <Bar dataKey="alumnos" radius={[8, 8, 0, 0]} barSize={50}>
+        <Bar isAnimationActive={false} dataKey="alumnos" name="Estudiantes" radius={[8, 8, 0, 0]} barSize={50}>
           {data.map((entry, index) => (
             <Cell key={`cell-${index}`} fill={entry.color} />
           ))}

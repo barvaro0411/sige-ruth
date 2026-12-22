@@ -14,8 +14,7 @@
 
 export const SCHOOL = {
   nombre: 'Escuela de Lenguaje Ruth',
-  rbd: '10375-6',
-  capacidadTotal: 98, // por sede
+  capacidadTotal: 98, // Referencia histórica, pendiente de parametrizar por sede.
 };
 
 export const NIVELES = ['Medio Mayor', 'NT1', 'NT2'] as const;

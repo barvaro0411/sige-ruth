@@ -6,7 +6,7 @@ import { useSede } from '../auth/SedeContext';
 import { ROLE_LABELS } from '../auth/permissions';
 import { NotificacionService } from '../services/notificacionService';
 import { formatDateTime } from '../utils/dates';
-import { Menu, MapPin, Bell, User, ChevronDown, Check, BellOff } from 'lucide-react';
+import { Menu, School, Bell, User, ChevronDown, Check, BellOff } from 'lucide-react';
 
 interface HeaderProps {
   onMenuToggle: () => void;
@@ -117,20 +117,20 @@ export default function Header({ onMenuToggle }: HeaderProps) {
               aria-haspopup="menu"
               aria-expanded={showSedeSelector}
             >
-              <MapPin size={15} className="text-gold" aria-hidden="true" />
+              <School size={15} className="text-gold" aria-hidden="true" />
               <span>{sede.nombre}</span>
               <ChevronDown size={14} className="sede-badge-chevron" aria-hidden="true" />
             </button>
           ) : (
             <span className="sede-badge">
-              <MapPin size={15} className="text-gold" aria-hidden="true" />
+              <School size={15} className="text-gold" aria-hidden="true" />
               <span>{sede.nombre}</span>
             </span>
           )}
 
           {showSedeSelector && (
             <div className="dropdown-menu sede-dropdown" role="menu">
-              <div className="dropdown-header">Cambiar de Sede</div>
+              <div className="dropdown-header">Cambiar de sede</div>
               {availableSedes.map(s => (
                 <button
                   key={s.id}
@@ -184,7 +184,11 @@ export default function Header({ onMenuToggle }: HeaderProps) {
                 )}
               </div>
               <div className="notifications-body">
-                {notificaciones.isLoading ? (
+                {notificaciones.isError ? (
+                  <button className="notification-item" onClick={() => void notificaciones.refetch()}>
+                    No se cargaron los avisos. Reintentar
+                  </button>
+                ) : notificaciones.isLoading ? (
                   <div className="skeleton notificaciones-esqueleto" />
                 ) : lista.length === 0 ? (
                   <div className="notificaciones-vacio">

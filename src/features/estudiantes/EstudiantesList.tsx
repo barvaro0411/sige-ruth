@@ -1,10 +1,11 @@
-import { useState, useMemo, useEffect, lazy, Suspense } from 'react';
+import { useState, useMemo, lazy, Suspense } from 'react';
 import { useAuth } from '../../auth/AuthContext';
 import { EstudianteService } from '../../services/estudianteService';
 import { useSede } from '../../auth/SedeContext';
 import { PERMISSIONS } from '../../auth/permissions';
 import { useToast } from '../../components/Toast';
-import { supabase } from '../../db/database';
+import { getToday } from '../../utils/dates';
+import { coincideEstudiante } from './buscar';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import { Estudiante, EstudianteResumen } from '../../types';
 import { formatRut } from '../../utils/rut';
@@ -12,7 +13,7 @@ import { downloadExcel } from '../../utils/excel';
 import {
   Plus, Search, Edit2, Eye, Trash2, FolderOpen, FileText,
   Download, LayoutGrid, List, Users, GraduationCap, Sun, Moon,
-  Phone, Calendar, Activity, CheckCircle2, Clock, UserCheck, Sparkles
+  Phone, Calendar, Activity, CheckCircle2, UserCheck, Sparkles
 } from 'lucide-react';
 
 // El generador de PDF pesa ~1,5 MB. Se carga solo al abrir la matrícula.
@@ -23,15 +24,16 @@ import Modal from '../../components/Modal';
 
 export default function EstudiantesList() {
   const { can } = useAuth();
-  const { sede } = useSede();
+  const { sede, rbdFicha } = useSede();
   const { addToast } = useToast();
   const queryClient = useQueryClient();
 
   const [search, setSearch] = useState('');
   const [filterCurso, setFilterCurso] = useState('');
   const [filterJornada, setFilterJornada] = useState('');
-  const [viewMode, setViewMode] = useState<'table' | 'grid'>('table');
-  const [cursos, setCursos] = useState<any[]>([]);
+  const [viewMode, setViewMode] = useState<'table' | 'grid'>(() =>
+    typeof window !== 'undefined' && window.matchMedia('(max-width: 700px)').matches ? 'grid' : 'table'
+  );
   const [showForm, setShowForm] = useState(false);
   const [editingStudent, setEditingStudent] = useState<Estudiante | null>(null);
   const [loadingStudentId, setLoadingStudentId] = useState<number | null>(null);
@@ -40,32 +42,23 @@ export default function EstudiantesList() {
   const [showMatricula, setShowMatricula] = useState<Estudiante | null>(null);
   const [deactivatingStudent, setDeactivatingStudent] = useState<EstudianteResumen | null>(null);
 
-  // Cargar cursos de la sede
-  useEffect(() => {
-    async function loadCursos() {
-      const { data, error } = await supabase
-        .from('cursos')
-        .select('id,nombre,nivel')
-        .eq('sede_id', sede.id);
-      if (error) {
-        addToast('No se pudieron cargar los cursos: ' + error.message, 'danger');
-        return;
-      }
-      setCursos(data || []);
-    }
-    loadCursos();
-  }, [addToast, sede.id]);
+  const cursosQuery = useQuery({
+    queryKey: ['cursos', sede.id, 'matricula'],
+    queryFn: () => EstudianteService.getCursos(sede.id),
+  });
+  const cursos = cursosQuery.data ?? [];
 
   const mutation = useMutation({
     mutationFn: async (data: any) => {
       if (editingStudent) {
-        return EstudianteService.update(editingStudent.id, data);
+        return EstudianteService.update(editingStudent.id, data, sede.id);
       } else {
         return EstudianteService.create(data, sede.id);
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['estudiantes', sede.id] });
+      void queryClient.invalidateQueries({ queryKey: ['estudiantes', sede.id] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard', sede.id] });
       addToast('Estudiante guardado exitosamente', 'success');
       setShowForm(false);
       setEditingStudent(null);
@@ -76,9 +69,10 @@ export default function EstudiantesList() {
   });
 
   const deactivateMutation = useMutation({
-    mutationFn: (id: number) => EstudianteService.deactivate(id),
+    mutationFn: (id: number) => EstudianteService.deactivate(id, sede.id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['estudiantes', sede.id] });
+      void queryClient.invalidateQueries({ queryKey: ['estudiantes', sede.id] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard', sede.id] });
       addToast('Matrícula desactivada correctamente', 'success');
       setDeactivatingStudent(null);
     },
@@ -90,7 +84,7 @@ export default function EstudiantesList() {
   const loadStudentDetail = async (id: number, destination: 'detail' | 'edit' | 'matricula') => {
     setLoadingStudentId(id);
     try {
-      const student = await EstudianteService.getById(id);
+      const student = await EstudianteService.getById(id, sede.id);
       if (destination === 'detail') setShowDetail(student);
       if (destination === 'edit') {
         setEditingStudent(student);
@@ -104,16 +98,14 @@ export default function EstudiantesList() {
     }
   };
 
-  const { data: estudiantes = [], isLoading } = useQuery({
+  const { data: estudiantes = [], isLoading, isError, refetch } = useQuery({
     queryKey: ['estudiantes', sede.id],
     queryFn: () => EstudianteService.getAllBySede(sede.id),
   });
 
   const filtered = useMemo(() => {
     return estudiantes.filter(e => {
-      const matchSearch = !search ||
-        `${e.nombre} ${e.apellidoPaterno} ${e.apellidoMaterno}`.toLowerCase().includes(search.toLowerCase()) ||
-        e.rut.includes(search.replace(/\./g, ''));
+      const matchSearch = coincideEstudiante(e, search);
       const matchCurso = !filterCurso || e.curso_id === filterCurso;
       const matchJornada = !filterJornada || e.jornada === filterJornada;
       return matchSearch && matchCurso && matchJornada;
@@ -143,7 +135,7 @@ export default function EstudiantesList() {
       sede.nombre,
     ]);
 
-    const fechaHoy = new Date().toISOString().split('T')[0];
+    const fechaHoy = getToday();
     try {
       await downloadExcel(`Libro_Matricula_${sede.nombre.replace(/\s+/g, '_')}_${fechaHoy}`, 'Matrícula', [headers, ...rows]);
       addToast('Nómina oficial exportada a Excel', 'success');
@@ -159,21 +151,31 @@ export default function EstudiantesList() {
     return 'badge-navy';
   }
 
-  if (isLoading) return <div className="page-container"><div className="skeleton" style={{ height: 420 }} /></div>;
+  if (isLoading || cursosQuery.isLoading) return <div className="page-container"><div className="skeleton" style={{ height: 420 }} /></div>;
+
+  if (isError) return (
+    <div className="page-container">
+      <div className="card card-body" role="alert">
+        <h2>No se pudo cargar la matrícula de {sede.nombre}</h2>
+        <button className="btn btn-outline mt-4" onClick={() => void refetch()}>Reintentar</button>
+      </div>
+    </div>
+  );
 
   return (
-    <div className="page-container animate-in">
+    <div className="page-container animate-in matricula-page">
       {/* Cabecera Principal */}
       <header className="page-header" style={{ marginBottom: '24px' }}>
         <div>
-          <h1 className="page-title">Libro de Matrícula</h1>
+          <h1 className="page-title">Matrículas</h1>
           <p className="page-subtitle">
-            Nómina oficial de estudiantes y expedientes · {sede.nombre}
+            Estudiantes y expedientes · {sede.nombre}
           </p>
         </div>
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
           <button
             className="btn btn-outline"
+            disabled={!filtered.length}
             onClick={exportarExcel}
             title="Descargar nómina en formato Excel (.xlsx)"
           >
@@ -181,148 +183,63 @@ export default function EstudiantesList() {
           </button>
           {can(PERMISSIONS.ENROLL_STUDENTS) && (
             <button className="btn btn-gold" onClick={() => { setEditingStudent(null); setShowForm(true); }}>
-              <Plus size={18} /> Nueva Matrícula
+              <Plus size={18} /> Nueva matrícula
             </button>
           )}
         </div>
       </header>
 
-      {/* Franja de Estadísticas / KPIs */}
-      <section className="grid grid-3" style={{ marginBottom: '24px' }}>
-        <div className="card" style={{ padding: '16px 20px', display: 'flex', alignItems: 'center', gap: '14px' }}>
-          <div style={{ width: 44, height: 44, borderRadius: 'var(--radius-md)', background: 'var(--gold-100)', color: 'var(--gold-700)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Users size={22} />
-          </div>
-          <div>
-            <div style={{ fontSize: '11px', fontWeight: 800, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-              Total Matriculados
-            </div>
-            <div style={{ fontSize: '24px', fontWeight: 900, color: 'var(--text-primary)', lineHeight: 1.1 }}>
-              {totalMatriculados} <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-muted)' }}>alumnos</span>
-            </div>
-          </div>
+      {cursosQuery.isError && (
+        <div role="alert" className="login-error">
+          No se pudieron cargar los cursos. <button className="text-btn" onClick={() => void cursosQuery.refetch()}>Reintentar</button>
         </div>
-
-        <div className="card" style={{ padding: '16px 20px', display: 'flex', alignItems: 'center', gap: '14px' }}>
-          <div style={{ width: 44, height: 44, borderRadius: 'var(--radius-md)', background: 'var(--bg-subtle)', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <GraduationCap size={22} />
-          </div>
-          <div>
-            <div style={{ fontSize: '11px', fontWeight: 800, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-              Cursos Habilitados
-            </div>
-            <div style={{ fontSize: '24px', fontWeight: 900, color: 'var(--text-primary)', lineHeight: 1.1 }}>
-              {cursos.length} <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-muted)' }}>cursos</span>
-            </div>
-          </div>
+      )}
+      {rbdFicha !== sede.rbd?.trim() && (
+        <div role="status" className="rbd-notice">
+          Revisa el RBD de {sede.nombre}. Falta o se repite en el catálogo y quedará pendiente en la ficha PDF.
         </div>
-
-        <div className="card" style={{ padding: '16px 20px', display: 'flex', alignItems: 'center', gap: '14px' }}>
-          <div style={{ width: 44, height: 44, borderRadius: 'var(--radius-md)', background: 'var(--color-success-soft)', color: 'var(--color-success-dark)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Clock size={22} />
-          </div>
-          <div>
-            <div style={{ fontSize: '11px', fontWeight: 800, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-              Distribución Jornadas
-            </div>
-            <div style={{ fontSize: '14px', fontWeight: 800, color: 'var(--text-primary)', display: 'flex', gap: '10px', marginTop: '2px' }}>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                <Sun size={14} style={{ color: 'var(--gold-600)' }} /> {totalManana} Mañana
-              </span>
-              <span>·</span>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                <Moon size={14} style={{ color: 'var(--text-muted)' }} /> {totalTarde} Tarde
-              </span>
-            </div>
-          </div>
-        </div>
+      )}
+      <section className="enrollment-totals" aria-label="Resumen de matrícula">
+        <div className="card"><Users /><div>Estudiantes activos<strong>{totalMatriculados}</strong></div></div>
+        <div className="card"><GraduationCap /><div>Cursos<strong>{cursosQuery.isError ? '—' : cursos.length}</strong></div></div>
+        <div className="card"><Sun /><div>Mañana<strong>{totalManana}</strong></div></div>
+        <div className="card"><Moon /><div>Tarde<strong>{totalTarde}</strong></div></div>
       </section>
-
-      {/* Barra de Filtros y Selector de Vista */}
-      <section style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center', marginBottom: '20px' }}>
-        {/* Buscador */}
-        <div className="search-container" style={{ flex: '1 1 260px' }}>
+      <section className="roster-tools">
+        <div className="search-container">
           <Search size={18} className="search-icon" />
-          <input
-            className="search-input"
-            placeholder="Buscar por RUN, nombre o apellido…"
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-          />
+          <input type="search" className="search-input" aria-label="Buscar estudiante"
+            placeholder="Buscar por RUN, nombre o apellido" value={search}
+            onChange={e => setSearch(e.target.value)} />
         </div>
-
-        {/* Filtro Curso */}
-        <select
-          className="form-select"
-          style={{ flex: '0 1 200px' }}
-          value={filterCurso}
-          onChange={e => setFilterCurso(e.target.value)}
-          aria-label="Filtrar por curso"
-        >
+        <select className="form-select" value={filterCurso} onChange={e => setFilterCurso(e.target.value)}
+          aria-label="Filtrar por curso">
           <option value="">Todos los cursos</option>
-          {cursos.map(c => (
-            <option key={c.id} value={c.id}>{c.nombre}</option>
-          ))}
+          {cursos.map(c => <option key={c.id} value={c.id}>{c.nombre}</option>)}
         </select>
-
-        {/* Filtro Jornada */}
-        <select
-          className="form-select"
-          style={{ flex: '0 1 150px' }}
-          value={filterJornada}
-          onChange={e => setFilterJornada(e.target.value)}
-          aria-label="Filtrar por jornada"
-        >
+        <select className="form-select" value={filterJornada} onChange={e => setFilterJornada(e.target.value)}
+          aria-label="Filtrar por jornada">
           <option value="">Todas las jornadas</option>
           <option value="Mañana">Mañana</option>
           <option value="Tarde">Tarde</option>
         </select>
-
-        {/* Switch de Vista (Tabla vs Tarjetas) */}
-        <div
-          style={{
-            display: 'flex',
-            background: 'var(--border-light)',
-            padding: '4px',
-            borderRadius: 'var(--radius-md)',
-            gap: '2px',
-            marginLeft: 'auto'
-          }}
-          role="group"
-          aria-label="Modo de visualización"
-        >
-          <button
-            type="button"
-            className="tab"
-            style={{
-              padding: '6px 12px',
-              minHeight: '36px',
-              background: viewMode === 'table' ? 'var(--bg-card)' : 'transparent',
-              color: viewMode === 'table' ? 'var(--text-primary)' : 'var(--text-muted)',
-              boxShadow: viewMode === 'table' ? 'var(--shadow-xs)' : 'none',
-            }}
-            onClick={() => setViewMode('table')}
-            title="Vista de Tabla Oficial"
-          >
-            <List size={16} /> <span style={{ marginLeft: '4px', fontSize: '12px' }}>Tabla</span>
+        <div className="roster-switch" role="group" aria-label="Modo de visualización">
+          <button type="button" aria-pressed={viewMode === 'table'} onClick={() => setViewMode('table')}>
+            <List size={17} /> Tabla
           </button>
-          <button
-            type="button"
-            className="tab"
-            style={{
-              padding: '6px 12px',
-              minHeight: '36px',
-              background: viewMode === 'grid' ? 'var(--bg-card)' : 'transparent',
-              color: viewMode === 'grid' ? 'var(--text-primary)' : 'var(--text-muted)',
-              boxShadow: viewMode === 'grid' ? 'var(--shadow-xs)' : 'none',
-            }}
-            onClick={() => setViewMode('grid')}
-            title="Vista de Tarjetas"
-          >
-            <LayoutGrid size={16} /> <span style={{ marginLeft: '4px', fontSize: '12px' }}>Tarjetas</span>
+          <button type="button" aria-pressed={viewMode === 'grid'} onClick={() => setViewMode('grid')}>
+            <LayoutGrid size={17} /> Tarjetas
           </button>
         </div>
       </section>
+      {(search || filterCurso || filterJornada) && (
+        <div className="roster-results">
+          <span role="status">{filtered.length} de {totalMatriculados} estudiantes</span>
+          <button className="text-btn" onClick={() => { setSearch(''); setFilterCurso(''); setFilterJornada(''); }}>
+            Limpiar filtros
+          </button>
+        </div>
+      )}
 
       {/* Contenido Principal */}
       {filtered.length === 0 ? (
@@ -794,7 +711,7 @@ export default function EstudiantesList() {
             isOpen={!!showMatricula}
             onClose={() => setShowMatricula(null)}
             estudiante={showMatricula}
-            sede={sede}
+            sede={{ ...sede, rbd: rbdFicha }}
  />
         </Suspense>
       )}

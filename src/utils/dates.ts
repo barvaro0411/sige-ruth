@@ -31,8 +31,8 @@ export function formatDateTime(date: Date | string | number): string {
   return `${formatDate(date)} ${formatTime(date)}`;
 }
 
-export function getToday(): string {
-  return new Date().toISOString().split('T')[0];
+export function getToday(instant = new Date()): string {
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Santiago' }).format(instant);
 }
 
 export function getMonthName(monthIndex: number): string {

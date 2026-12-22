@@ -1,8 +1,6 @@
 import { NavLink } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useDashboard } from '../features/dashboard/useDashboard';
 import { useAuth } from '../auth/AuthContext';
-import { useSede } from '../auth/SedeContext';
-import { DashboardService } from '../services/dashboardService';
 import { PERMISSIONS, ROLE_LABELS, Permiso } from '../auth/permissions';
 import {
   LayoutDashboard, Users,
@@ -31,14 +29,9 @@ interface MenuSection {
 
 export default function Sidebar({ isOpen, onClose }: SidebarProps) {
   const { user, logout, can } = useAuth();
-  const { sede } = useSede();
 
   // Consultar estadísticas operativas para badges en tiempo real (reutiliza caché del dashboard)
-  const { data: stats } = useQuery({
-    queryKey: ['dashboard', sede?.id],
-    queryFn: () => DashboardService.getStats(sede.id),
-    enabled: Boolean(sede?.id),
-  });
+  const { data: stats } = useDashboard();
 
   const badgeMateriales = (can(PERMISSIONS.REVIEW_MATERIALS) || can(PERMISSIONS.CONFIRM_MATERIAL_DELIVERY))
     ? stats?.solicitudesPendientes
@@ -60,7 +53,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
     {
       title: 'Principal',
       items: [
-        { path: '/dashboard', icon: LayoutDashboard, label: 'Panel Control', permission: PERMISSIONS.VIEW_DASHBOARD },
+        { path: '/dashboard', icon: LayoutDashboard, label: 'Panel de inicio', permission: PERMISSIONS.VIEW_DASHBOARD },
         { path: '/operaciones', icon: Activity, label: 'Operaciones', permission: PERMISSIONS.VIEW_OPERATIONS },
       ]
     },
@@ -72,17 +65,17 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
       ]
     },
     {
-      title: 'Personal y Solicitudes',
+      title: 'Personal y solicitudes',
       items: [
-        { path: '/permisos', icon: CalendarDays, label: 'Permisos y Días', permission: PERMISSIONS.REQUEST_LEAVE, badge: badgePermisos, badgeType: 'sidebar-badge-warning' },
-        { path: '/insumos', icon: ShoppingBasket, label: 'Pedir Insumos', permission: PERMISSIONS.REQUEST_MATERIALS },
-        { path: '/materiales', icon: Package, label: 'Mis Solicitudes', permission: PERMISSIONS.REQUEST_MATERIALS, badge: badgeMateriales, badgeType: 'sidebar-badge-warning' },
+        { path: '/permisos', icon: CalendarDays, label: 'Permisos y días', permission: PERMISSIONS.REQUEST_LEAVE, badge: badgePermisos, badgeType: 'sidebar-badge-warning' },
+        { path: '/insumos', icon: ShoppingBasket, label: 'Pedir insumos', permission: PERMISSIONS.REQUEST_MATERIALS },
+        { path: '/materiales', icon: Package, label: 'Mis solicitudes', permission: PERMISSIONS.REQUEST_MATERIALS, badge: badgeMateriales, badgeType: 'sidebar-badge-warning' },
       ]
     },
     {
-      title: 'Recursos e Infraestructura',
+      title: 'Recursos',
       items: [
-        { path: '/inventario', icon: Boxes, label: 'Bodega y Stock', permission: PERMISSIONS.VIEW_INVENTORY, badge: badgeBodega, badgeType: 'sidebar-badge-danger' },
+        { path: '/inventario', icon: Boxes, label: 'Bodega y stock', permission: PERMISSIONS.VIEW_INVENTORY, badge: badgeBodega, badgeType: 'sidebar-badge-danger' },
         { path: '/mantenciones', icon: Wrench, label: 'Mantenciones', permission: PERMISSIONS.REPORT_MAINTENANCE, badge: badgeMantenciones, badgeType: 'sidebar-badge-info' },
         { path: '/prestamos', icon: ArrowLeftRight, label: 'Préstamos', permission: PERMISSIONS.VIEW_LOANS },
       ]
@@ -90,9 +83,9 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
     {
       title: 'Administración',
       items: [
-        { path: '/reportes', icon: FileBarChart, label: 'Centro de Reportes', permission: PERMISSIONS.EXPORT_REPORTS },
+        { path: '/reportes', icon: FileBarChart, label: 'Centro de reportes', permission: PERMISSIONS.EXPORT_REPORTS },
         { path: '/auditoria', icon: ShieldAlert, label: 'Auditoría', permission: PERMISSIONS.VIEW_AUDIT },
-        { path: '/usuarios', icon: UserCog, label: 'Usuarios y Cuentas', permission: PERMISSIONS.MANAGE_USERS },
+        { path: '/usuarios', icon: UserCog, label: 'Usuarios y cuentas', permission: PERMISSIONS.MANAGE_USERS },
       ]
     }
   ];
@@ -109,7 +102,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
    * Los títulos de sección aparecen cuando hay algo que ordenar.
    *
    * El andamiaje de cinco encabezados se mantenía aunque el menú quedara en
-   * tres ítems: para aseo, «Principal / Académico / Personal y Solicitudes»
+   * tres ítems: para aseo, «Principal / Académico / Personal y solicitudes»
    * sobre una lista de tres enlaces es más estructura que contenido. Sobre seis
    * ítems la agrupación ayuda a encontrar; por debajo, estorba.
    */
@@ -162,7 +155,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
                     key={item.path} 
                     to={item.path} 
                     className={({ isActive }) => `sidebar-link ${isActive ? 'active' : ''}`}
-                    onClick={() => window.innerWidth < 1024 && onClose()}
+                    onClick={() => window.innerWidth <= 1024 && onClose()}
                   >
                     <item.icon size={18} className="sidebar-icon" aria-hidden="true" />
                     <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -200,7 +193,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
             aria-label="Cerrar sesión"
           >
             <LogOut size={16} aria-hidden="true" />
-            <span>Cerrar Sesión</span>
+            <span>Cerrar sesión</span>
           </button>
         </div>
       </aside>
